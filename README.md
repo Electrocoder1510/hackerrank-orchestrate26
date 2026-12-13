@@ -38,7 +38,7 @@ The implementation is deterministic and makes no model/API calls. The full score
 Every generated row includes an evidence-grounded rationale with:
 - an evidence-completeness score (0–100) and tier;
 - the number of candidates with confirmed primary evidence;
-- the strongest observed historical efficiency measure for the request objective, when calculable; and
+- the strongest observed efficiency measure among eligible campaign candidates for the request objective, when calculable; and
 - the amount and reason for budget held back.
 
 **Interpretation safeguards:** the EDI score measures evidence completeness, not statistical confidence, probability, or significance. Observed outcomes/spend and net-value/spend are historical descriptive ratios, not causal estimates of the incremental return from the next dollar. The allocator remains deterministic and only funds eligible candidates with confirmed evidence and required guardrails/caps.
