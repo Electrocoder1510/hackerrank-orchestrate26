@@ -9,6 +9,7 @@ from data_access.models import CaseEvidence
 
 from .insights import build_comparisons, build_creative_recommendations
 from .models import ValidationResult
+from .source_registry import SourceRegistry
 
 
 OUTPUT_COLUMNS = (
@@ -84,6 +85,19 @@ class OutputSerializer:
             "detail": "Campaign brief.",
         })
 
+        serialized_refs = self._deduplicate_refs(refs)
+        registry = SourceRegistry.from_evidence(evidence)
+        invalid_refs = []
+        for ref in serialized_refs:
+            source_id = ref["source_id"]
+            entry = registry._entries.get(source_id)
+            claim_status = entry.status if entry is not None and entry.status is not None else "derived"
+            error = registry.validate_reference(source_id, claim_status)
+            if error:
+                invalid_refs.append(error)
+        if invalid_refs:
+            raise ValueError("Invalid serialized evidence references: " + "; ".join(invalid_refs))
+
         return {
             "case_id": plan.case_id,
             "allocations_json": self._json([
@@ -98,7 +112,7 @@ class OutputSerializer:
             "decision_metrics_json": self._json(metrics),
             "creative_recommendations_json": self._json(recommendations),
             "comparisons_json": self._json(comparisons),
-            "evidence_refs_json": self._json(self._deduplicate_refs(refs)),
+            "evidence_refs_json": self._json(serialized_refs),
             "rationale": (
                 "Deterministic allocation based on confirmed eligible evidence "
                 "and the secondary metric limit. Comparisons and creative tests "
