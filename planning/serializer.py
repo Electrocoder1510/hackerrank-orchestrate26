@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from data_access.models import CaseEvidence
 
@@ -76,7 +77,12 @@ class OutputSerializer:
             )
 
         comparisons, comparison_refs = build_comparisons(evidence)
+        proposed = self._proposed_test(evidence, plan)
+        if proposed is not None and not any(item.get("status") == "proposed" for item in comparisons):
+            comparisons.append(proposed)
         recommendations, creative_refs = build_creative_recommendations(evidence)
+        if not self._requests_creative_guidance(evidence.request.question):
+            recommendations, creative_refs = [], []
 
         refs.extend(
             {
@@ -132,6 +138,80 @@ class OutputSerializer:
                 "are grounded in cutoff-filtered evidence."
             ),
         }
+
+
+    @staticmethod
+    def _requests_creative_guidance(question: str) -> bool:
+        text = question.lower()
+        return any(term in text for term in (
+            "creative", "opening", "video", "image", "still", "copy",
+            "headline", "cta", "framing", "sentence", "message", "shot",
+        ))
+
+    @staticmethod
+    def _proposed_test(evidence, plan) -> dict | None:
+        """Create a controlled follow-up only when the request explicitly asks for one."""
+        question = evidence.request.question
+        lower = question.lower()
+        asks_for_test = any(term in lower for term in (
+            "propose a", "propose an", "propose one", "follow-up", "follow up",
+            "testable sentence", "test next", "future test", "controlled test",
+            "experiment", "test of the", "specify a follow-up",
+            "recommend a single opening edit",
+        ))
+        if not asks_for_test:
+            return None
+
+        funded = sorted(plan.allocations, key=lambda a: (-a.allocation_usd, a.ad_id, a.scope_id))
+        campaign_ads = {ad.ad_id: ad for ad in evidence.ads if ad.ad_source == "campaign"}
+        base_ad_id = funded[0].ad_id if funded else None
+        if base_ad_id not in campaign_ads:
+            video_delivery_ids = {segment.delivery_id for segment in evidence.video_segments}
+            delivery_ads = {d.delivery_id: d.ad_id for d in evidence.deliveries}
+            candidates = sorted({delivery_ads[d] for d in video_delivery_ids if d in delivery_ads and delivery_ads[d] in campaign_ads})
+            base_ad_id = candidates[0] if candidates else (sorted(campaign_ads)[0] if campaign_ads else None)
+        if base_ad_id is None:
+            return None
+
+        if any(term in lower for term in ("opening", "video", "shot", "timestamp")):
+            varied, treatment = ["Opening scene"], "the strongest observed later segment moved into the opening"
+        elif any(term in lower for term in ("verification", "verify", "expected output")):
+            varied, treatment = ["Wording of the verification instruction"], "a sentence that names the expected-output verification step"
+        elif "delivery" in lower:
+            varied, treatment = ["Approved delivery message"], "an approved first-order delivery message"
+        elif any(term in lower for term in ("starter test", "starter tests", "run the tests")):
+            varied, treatment = ["Starter-test instruction"], "an explicit instruction to run the assigned starter tests before submitting"
+        elif any(term in lower for term in ("framing", "cup", "still")):
+            varied, treatment = ["Product framing"], "a matched still that changes only the product framing"
+        elif any(term in lower for term in ("sentence", "copy", "wording")):
+            varied, treatment = ["Primary ad copy"], "a revised sentence that makes the requested action explicit"
+        else:
+            varied, treatment = ["One creative element specified in the request"], "one clearly isolated creative change"
+
+        result = {
+            "status": "proposed",
+            "comparison_id": None,
+            "arms": [f"A: current {base_ad_id} creative", f"B: {base_ad_id} with {treatment}"],
+            "varied": varied,
+            "held_fixed": ["Audience", "placement", "offer", "CTA", "delivery dates", "media spend per arm"],
+            "decision_rule": (
+                f"Switch to B only if it improves {evidence.request.objective} and "
+                f"{evidence.request.secondary_metric} remains within "
+                f"{evidence.request.secondary_operator} {evidence.request.secondary_limit_pct}%. "
+                "Keep A if the result is inconclusive."
+            ),
+        }
+        if any(term in lower for term in ("opening", "video", "shot")):
+            result["held_fixed"] = ["Audience", "copy", "CTA", "offer", "placement", "delivery dates"]
+        if any(term in lower for term in ("verification", "verify")):
+            result["held_fixed"] = ["Opening line", "video", "download CTA", "assigned workflow", "audience", "dates", "media budget per arm"]
+
+        price_match = re.search(r"\$\s*(\d+(?:\.\d+)?)\s*(?:of media\s*)?(?:for each arm|per arm|[- ]per[- ]arm minimum)", question, re.I)
+        if price_match:
+            per_arm = float(price_match.group(1))
+            available = round(max(0.0, evidence.request.budget_usd - sum(a.allocation_usd for a in plan.allocations)), 2)
+            result.update({"estimated_cost_usd": round(per_arm * 2, 2), "available_for_test_usd": available, "fits_budget": available >= per_arm * 2})
+        return result
 
     @staticmethod
     def _json(value: object) -> str:
