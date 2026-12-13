@@ -42,12 +42,21 @@ class EvidenceClaim:
 
 
 @dataclass(frozen=True)
+class FundingCheck:
+    ad_id: str
+    scope_id: str
+    fundable: bool
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CandidatePlan:
     case_id: str
     allocations: tuple[Allocation, ...]
     unallocated_budget_usd: float
     decision_metrics: tuple[CandidateMetrics, ...]
     claims: tuple[EvidenceClaim, ...]
+    funding_checks: tuple[FundingCheck, ...] = ()
 
 
 @dataclass(frozen=True)

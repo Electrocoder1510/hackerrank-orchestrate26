@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from data_access.models import CaseEvidence
 
-from .models import Allocation, CandidateMetrics, CandidatePlan, EvidenceClaim
+from .models import Allocation, CandidateMetrics, CandidatePlan, EvidenceClaim, FundingCheck
 
 
 class DecisionEngine:
@@ -13,9 +13,11 @@ class DecisionEngine:
     def decide(self, evidence: CaseEvidence, candidates: tuple[CandidateMetrics, ...]) -> CandidatePlan:
         eligible_scopes = {scope.scope_id for scope in evidence.scopes if scope.eligible}
         campaign_ads = {ad.ad_id for ad in evidence.ads if ad.ad_source == "campaign"}
-        fundable = [candidate for candidate in candidates if self._fundable(
+        checks = tuple(self._funding_check(
             candidate, eligible_scopes, campaign_ads, evidence.request.has_secondary_constraint
-        )]
+        ) for candidate in candidates)
+        check_by_key = {(check.ad_id, check.scope_id): check for check in checks}
+        fundable = [candidate for candidate in candidates if check_by_key[(candidate.ad_id, candidate.scope_id)].fundable]
         ordered = sorted(fundable, key=lambda candidate: self._rank(evidence.request, candidate))
         scope_remaining = {
             scope.scope_id: scope.max_spend_usd
@@ -49,25 +51,28 @@ class DecisionEngine:
             unallocated_budget_usd=remaining,
             decision_metrics=candidates,
             claims=claims,
+            funding_checks=checks,
         )
 
     @staticmethod
-    def _fundable(
+    def _funding_check(
         candidate: CandidateMetrics,
         eligible_scopes: set[str],
         campaign_ads: set[str],
         has_secondary_constraint: bool,
-    ) -> bool:
-        return (
-            candidate.scope_id in eligible_scopes
-            and candidate.ad_id in campaign_ads
-            and candidate.primary_status == "confirmed"
-            and candidate.primary_value is not None
-            and (
-                not has_secondary_constraint
-                or (candidate.secondary_status == "confirmed" and candidate.meets_secondary_limit is True)
-            )
-        )
+    ) -> FundingCheck:
+        reasons: list[str] = []
+        if candidate.scope_id not in eligible_scopes:
+            reasons.append("scope is not eligible for funding")
+        if candidate.ad_id not in campaign_ads:
+            reasons.append("ad is not a campaign ad")
+        if candidate.primary_status != "confirmed" or candidate.primary_value is None:
+            reasons.append("primary metric is not confirmed")
+        if has_secondary_constraint and not (
+            candidate.secondary_status == "confirmed" and candidate.meets_secondary_limit is True
+        ):
+            reasons.append("secondary constraint is not confirmed passing")
+        return FundingCheck(candidate.ad_id, candidate.scope_id, not reasons, tuple(reasons))
 
     @staticmethod
     def _rank(request, candidate: CandidateMetrics) -> tuple[float, str, str]:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from planning.pipeline import CasePipeline
 
-DATASET = Path(__file__).resolve().parents[1] / "dataset"
+DATASET = Path(__file__).resolve().parents[2] / "dataset"
 
 
 def test_serialized_comparison_refs_never_include_arm_labels():

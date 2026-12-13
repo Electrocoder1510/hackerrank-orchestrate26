@@ -25,12 +25,12 @@ The runner refuses to write output if any scored case fails, validates each JSON
 ## Run evaluations and tests
 ```bash
 python -m pytest -q
-python -m evaluation.main
+python -m evaluation.main --traces-dir evaluation/scored_traces
 ```
 
 A PASS means deterministic execution, plan-constraint, evidence-reference, and output-schema checks passed. It is not proof that every allocation is globally optimal.
 
-The implementation is deterministic and makes no model/API calls. The full scored run therefore has zero model calls, tokens, and model cost. It is not a scored agent trace.
+The implementation is deterministic and makes no model/API calls. The evaluator writes one deterministic execution trace per scored case under `evaluation/scored_traces/`; each trace records actual retrieved evidence, candidates, funding checks, validation, and serialized output when valid. The full scored run therefore has zero model calls, tokens, and model cost.
 
 
 ## Evidence-to-Dollar Intelligence (EDI)
