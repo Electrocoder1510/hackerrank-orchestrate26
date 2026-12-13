@@ -7,12 +7,14 @@ from collections import defaultdict
 from data_access.models import CaseEvidence
 
 from .models import CandidatePlan, ValidationResult
+from .source_registry import SourceRegistry
 
 
 class PlanValidator:
     def validate(self, evidence: CaseEvidence, plan: CandidatePlan) -> ValidationResult:
         violations: list[str] = []
         warnings: list[str] = []
+        source_registry = SourceRegistry.from_evidence(evidence)
         if plan.case_id != evidence.case_id:
             violations.append("plan case_id does not match evidence")
         scope_ids = {scope.scope_id for scope in evidence.scopes if scope.eligible}
@@ -62,6 +64,17 @@ class PlanValidator:
         for claim in plan.claims:
             if not claim.source_ids:
                 violations.append("claim without source IDs")
+                continue
+            seen_sources: set[str] = set()
+            for source_id in claim.source_ids:
+                if isinstance(source_id, str) and source_id in seen_sources:
+                    violations.append(f"duplicate source reference in claim: {source_id}")
+                    continue
+                if isinstance(source_id, str):
+                    seen_sources.add(source_id)
+                error = source_registry.validate_reference(source_id, claim.status)
+                if error:
+                    violations.append(error)
         if not plan.allocations:
             warnings.append("no supported allocation; full budget remains unallocated")
         return ValidationResult(not violations, tuple(violations), tuple(warnings), plan)

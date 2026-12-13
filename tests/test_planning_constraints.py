@@ -27,7 +27,7 @@ def _metric(evidence, *, ad_id: str, scope_id: str, cap: float):
     from planning.models import CandidateMetrics
     return CandidateMetrics(
         ad_id=ad_id, scope_id=scope_id, delivery_ids=("delivery_test",),
-        source_ids=("delivery_test", "outcome_test"), spend_usd=10,
+        source_ids=(evidence.deliveries[0].delivery_id, evidence.outcomes[0].report_id), spend_usd=10,
         qualifying_outcomes=2, primary_value=5.0, primary_status="confirmed",
         secondary_numerator=0, secondary_denominator=10, secondary_value_pct=0.0,
         secondary_status="confirmed", meets_secondary_limit=True,
