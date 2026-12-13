@@ -1,0 +1,58 @@
+"""Pure conversion of validated plans into the published CSV row contract."""
+
+from __future__ import annotations
+
+import json
+
+from data_access.models import CaseEvidence
+
+from .models import ValidationResult
+
+
+OUTPUT_COLUMNS = (
+    "case_id", "allocations_json", "unallocated_budget_usd", "decision_metrics_json",
+    "creative_recommendations_json", "comparisons_json", "evidence_refs_json", "rationale",
+)
+
+
+class OutputSerializer:
+    def serialize(self, evidence: CaseEvidence, result: ValidationResult) -> dict[str, str | float]:
+        if not result.is_valid:
+            raise ValueError("Cannot serialize an invalid plan: " + "; ".join(result.violations))
+        plan = result.plan
+        metrics = []
+        refs = [{"source_id": evidence.request.source_id, "detail": "Decision request and cutoff."}]
+        for metric in plan.decision_metrics:
+            metrics.append({
+                "ad_variant_id": metric.ad_id,
+                "scope": {"scope_id": metric.scope_id},
+                "spend_usd": metric.spend_usd,
+                "qualifying_outcomes": metric.qualifying_outcomes,
+                "primary": {"name": evidence.request.objective, "value": metric.primary_value, "unit": self._primary_unit(evidence.request.objective), "status": metric.primary_status},
+                "secondary": {"name": evidence.request.secondary_metric, "value": metric.secondary_value_pct, "unit": "percent", "status": metric.secondary_status, "operator": evidence.request.secondary_operator, "limit": evidence.request.secondary_limit_pct, "meets_limit": metric.meets_secondary_limit},
+            })
+            refs.extend({"source_id": source_id, "detail": f"Supports {metric.ad_id} in {metric.scope_id}."} for source_id in metric.source_ids)
+        refs.append({"source_id": evidence.campaign_brief.source_id, "detail": "Campaign brief."})
+        return {
+            "case_id": plan.case_id,
+            "allocations_json": self._json([{"ad_variant_id": a.ad_id, "scope": {"scope_id": a.scope_id}, "allocation_usd": a.allocation_usd} for a in plan.allocations]),
+            "unallocated_budget_usd": plan.unallocated_budget_usd,
+            "decision_metrics_json": self._json(metrics),
+            "creative_recommendations_json": "[]",
+            "comparisons_json": "[]",
+            "evidence_refs_json": self._json(self._deduplicate_refs(refs)),
+            "rationale": "Deterministic allocation based on confirmed eligible evidence and the secondary metric limit.",
+        }
+
+    @staticmethod
+    def _json(value: object) -> str:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    @staticmethod
+    def _primary_unit(objective: str) -> str:
+        return "USD" if objective in {"cost_per_outcome", "net_value"} else "count"
+
+    @staticmethod
+    def _deduplicate_refs(refs: list[dict[str, str]]) -> list[dict[str, str]]:
+        seen: set[str] = set()
+        return [ref for ref in refs if not (ref["source_id"] in seen or seen.add(ref["source_id"]))]
