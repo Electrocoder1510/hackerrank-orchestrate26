@@ -9,6 +9,7 @@ import pytest
 
 from data_access import EvidenceRepository
 from planning.decision import DecisionEngine
+from planning.metrics import MetricEngine
 from planning.models import Allocation, CandidatePlan
 from planning.validator import PlanValidator
 
@@ -66,10 +67,17 @@ def test_decision_never_allocates_more_than_one_scope_cap(evidence):
 
 
 def test_no_secondary_constraint_does_not_require_secondary_evidence(evidence):
-    scope = next(scope for scope in evidence.scopes if scope.eligible and scope.max_spend_usd)
-    ad = next(ad.ad_id for ad in evidence.ads if ad.ad_source == "campaign")
+    candidate = next(
+        candidate
+        for candidate in MetricEngine().build_candidates(evidence)
+        if candidate.primary_status == "confirmed"
+        and candidate.primary_value is not None
+        and candidate.max_spend_usd
+        and candidate.scope_id in {scope.scope_id for scope in evidence.scopes if scope.eligible}
+        and candidate.ad_id in {ad.ad_id for ad in evidence.ads if ad.ad_source == "campaign"}
+    )
     candidate = replace(
-        _metric(evidence, ad_id=ad, scope_id=scope.scope_id, cap=scope.max_spend_usd),
+        candidate,
         secondary_status="pending",
         meets_secondary_limit=None,
     )

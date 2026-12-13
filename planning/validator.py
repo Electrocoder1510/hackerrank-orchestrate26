@@ -20,6 +20,8 @@ class PlanValidator:
         scope_ids = {scope.scope_id for scope in evidence.scopes if scope.eligible}
         ad_ids = {ad.ad_id for ad in evidence.ads if ad.ad_source == "campaign"}
         metrics = {(m.ad_id, m.scope_id): m for m in plan.decision_metrics}
+        for metric in plan.decision_metrics:
+            violations.extend(source_registry.validate_metric(metric))
         total = 0.0
         scope_totals: dict[str, float] = defaultdict(float)
         pair_totals: dict[tuple[str, str], float] = defaultdict(float)
