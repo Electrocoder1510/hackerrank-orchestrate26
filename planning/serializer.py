@@ -119,6 +119,15 @@ class OutputSerializer:
             "detail": "Campaign brief.",
         })
 
+        # Keep EDI's leader and completeness counts aligned with the exact
+        # eligible campaign metrics exposed in decision_metrics_json. Using the
+        # unfiltered plan metrics here can cite a peer/ineligible placement as
+        # the "best" candidate even though that candidate is absent from output.
+        edi_candidates = tuple(
+            metric for metric in plan.decision_metrics
+            if metric.scope_id in eligible_scope_ids and metric.ad_id in campaign_ad_ids
+        )
+
         serialized_refs = self._deduplicate_refs(refs)
         registry = SourceRegistry.from_evidence(evidence)
         invalid_refs = []
@@ -148,7 +157,7 @@ class OutputSerializer:
             "comparisons_json": self._json(comparisons),
             "evidence_refs_json": self._json(serialized_refs),
             "rationale": edi_rationale(assess_edi(
-                candidates=plan.decision_metrics,
+                candidates=edi_candidates,
                 plan=plan,
                 objective=evidence.request.objective,
                 has_secondary_constraint=evidence.request.has_secondary_constraint,
