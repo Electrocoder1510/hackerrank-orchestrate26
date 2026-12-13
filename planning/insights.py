@@ -408,19 +408,23 @@ def build_creative_recommendations(evidence):
 
     for ad_id, segments in sorted(segments_by_ad.items()):
 
-        # A single segment cannot establish which part is
-        # comparatively stronger.
+        question = evidence.request.question.lower()
+        if not any(term in question for term in ("video", "opening", "shot", "timestamp", "segment", "playback")):
+            continue
         if len(segments) < 2:
             continue
 
-        best_retention, best_segment = max(
-            segments,
-            key=lambda item: (
-                item[0],
-                item[1].playbacks_at_start,
-                item[1].segment_report_id,
-            ),
-        )
+        # Prefer the direct CTA response rate when click telemetry exists.
+        def segment_score(item):
+            retention, segment = item
+            click_rate = (
+                segment.cta_clicks / segment.playbacks_at_start
+                if segment.cta_clicks is not None and segment.playbacks_at_start > 0
+                else None
+            )
+            return (click_rate if click_rate is not None else retention, segment.playbacks_at_start, segment.segment_report_id)
+
+        best_retention, best_segment = max(segments, key=segment_score)
 
         ad = ads_by_id.get(ad_id)
 
