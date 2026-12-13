@@ -83,6 +83,20 @@ class OutputSerializer:
         recommendations, creative_refs = build_creative_recommendations(evidence)
         if not self._requests_creative_guidance(evidence.request.question):
             recommendations, creative_refs = [], []
+        elif proposed is not None and not recommendations:
+            # Carry the explicitly requested test treatment into a concise
+            # creative brief, rather than emitting an unrelated video edit.
+            match = re.search(r"ad_\\d+", proposed["arms"][0])
+            base_id = match.group(0) if match else None
+            base_ad = next((ad for ad in evidence.ads if ad.ad_id == base_id and ad.ad_source == "campaign"), None)
+            if base_ad is not None:
+                recommendations.append({
+                    "ad_variant_id": base_id,
+                    "element": proposed["varied"][0].lower(),
+                    "proposed_change": proposed["arms"][1].split(" with ", 1)[-1].rstrip("."),
+                    "reference": (base_ad.ad_copy or "")[:180] or None,
+                })
+                creative_refs.append(base_id)
 
         refs.extend(
             {
