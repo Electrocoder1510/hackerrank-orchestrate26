@@ -31,3 +31,16 @@ python -m evaluation.main
 A PASS means deterministic execution, plan-constraint, evidence-reference, and output-schema checks passed. It is not proof that every allocation is globally optimal.
 
 The implementation is deterministic and makes no model/API calls. The full scored run therefore has zero model calls, tokens, and model cost. It is not a scored agent trace.
+
+
+## Evidence-to-Dollar Intelligence (EDI)
+
+Every generated row includes an evidence-grounded rationale with:
+- an evidence-completeness score (0–100) and tier;
+- the number of candidates with confirmed primary evidence;
+- the strongest observed historical efficiency measure for the request objective, when calculable; and
+- the amount and reason for budget held back.
+
+**Interpretation safeguards:** the EDI score measures evidence completeness, not statistical confidence, probability, or significance. Observed outcomes/spend and net-value/spend are historical descriptive ratios, not causal estimates of the incremental return from the next dollar. The allocator remains deterministic and only funds eligible candidates with confirmed evidence and required guardrails/caps.
+
+The LLM-facing protocols in `intelligence/contracts.py` are provider-independent interfaces only. No live LLM is invoked by the current scored runner; do not report model calls or tokens unless a separately configured model-backed run actually occurs.
