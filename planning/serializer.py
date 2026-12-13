@@ -86,7 +86,7 @@ class OutputSerializer:
         elif proposed is not None and not recommendations:
             # Carry the explicitly requested test treatment into a concise
             # creative brief, rather than emitting an unrelated video edit.
-            match = re.search(r"ad_\\d+", proposed["arms"][0])
+            match = re.search(r"ad_\d+", proposed["arms"][0])
             base_id = match.group(0) if match else None
             base_ad = next((ad for ad in evidence.ads if ad.ad_id == base_id and ad.ad_source == "campaign"), None)
             if base_ad is not None:
