@@ -8,6 +8,7 @@ import re
 from data_access.models import CaseEvidence
 
 from .insights import build_comparisons, build_creative_recommendations
+from .edi import assess as assess_edi, rationale as edi_rationale
 from .models import ValidationResult
 from .source_registry import SourceRegistry
 
@@ -146,11 +147,12 @@ class OutputSerializer:
             "creative_recommendations_json": self._json(recommendations),
             "comparisons_json": self._json(comparisons),
             "evidence_refs_json": self._json(serialized_refs),
-            "rationale": (
-                "Deterministic allocation based on confirmed eligible evidence "
-                "and the secondary metric limit. Comparisons and creative tests "
-                "are grounded in cutoff-filtered evidence."
-            ),
+            "rationale": edi_rationale(assess_edi(
+                candidates=plan.decision_metrics,
+                plan=plan,
+                objective=evidence.request.objective,
+                has_secondary_constraint=evidence.request.has_secondary_constraint,
+            )),
         }
 
 
