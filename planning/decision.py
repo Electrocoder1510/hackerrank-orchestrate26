@@ -16,7 +16,7 @@ class DecisionEngine:
         fundable = [candidate for candidate in candidates if self._fundable(
             candidate, eligible_scopes, campaign_ads, evidence.request.has_secondary_constraint
         )]
-        ordered = sorted(fundable, key=lambda candidate: self._rank(evidence.request.objective, candidate))
+        ordered = sorted(fundable, key=lambda candidate: self._rank(evidence.request, candidate))
         scope_remaining = {
             scope.scope_id: scope.max_spend_usd
             for scope in evidence.scopes
@@ -70,7 +70,11 @@ class DecisionEngine:
         )
 
     @staticmethod
-    def _rank(objective: str, candidate: CandidateMetrics) -> tuple[float, str, str]:
+    def _rank(request, candidate: CandidateMetrics) -> tuple[float, str, str]:
         value = float(candidate.primary_value) if candidate.primary_value is not None else 0.0
-        score = value if objective == "cost_per_outcome" else -value
+        if request.objective == "net_value" and "per dollar of observed ad spend" in request.question.lower():
+            efficiency = value / candidate.spend_usd if candidate.spend_usd > 0 else 0.0
+            score = -efficiency
+        else:
+            score = value if request.objective == "cost_per_outcome" else -value
         return score, candidate.scope_id, candidate.ad_id
