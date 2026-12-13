@@ -317,9 +317,10 @@ def build_comparisons(evidence):
 
             # Collect source identifiers associated with this arm.
             for record in arm_records:
+                # arm_id is a label inside the comparison, not a registered
+                # evidence source. Cite the comparison and its underlying delivery.
                 source_refs.extend([
                     record.comparison_id,
-                    record.arm_id,
                     record.delivery_id,
                 ])
 
