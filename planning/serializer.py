@@ -1,4 +1,3 @@
-
 """Pure conversion of validated plans into the published CSV row contract."""
 
 from __future__ import annotations
@@ -32,7 +31,21 @@ class OutputSerializer:
             }
         ]
 
+        # Report only placements that are actually eligible for this case and
+        # belong to the client's campaign. Peer and ineligible-scope metrics can
+        # be useful as context during research, but must not appear as rollout
+        # decision candidates in the submitted plan.
+        eligible_scope_ids = {
+            scope.scope_id for scope in evidence.scopes if scope.eligible
+        }
+        campaign_ad_ids = {
+            ad.ad_id for ad in evidence.ads
+            if ad.ad_source == "campaign"
+        }
+
         for metric in plan.decision_metrics:
+            if metric.scope_id not in eligible_scope_ids or metric.ad_id not in campaign_ad_ids:
+                continue
             metrics.append({
                 "ad_variant_id": metric.ad_id,
                 "scope": {"scope_id": metric.scope_id},
