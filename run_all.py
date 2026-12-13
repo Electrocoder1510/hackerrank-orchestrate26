@@ -60,8 +60,8 @@ def generate(dataset_dir: Path, output_path: Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset-dir", type=Path, default=Path(__file__).resolve().parents[1] / "dataset")
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / "output.csv")
+    parser.add_argument("--dataset-dir", type=Path, default=Path(__file__).resolve().parent / "dataset")
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent / "output.csv")
     args = parser.parse_args()
     count = generate(args.dataset_dir, args.output)
     print(f"Wrote {count} scored cases to {args.output}")
